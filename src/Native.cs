@@ -164,6 +164,23 @@ namespace UsKeyBridge
         [DllImport("user32.dll")]
         public static extern IntPtr GetKeyboardLayout(uint threadId);
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct GUITHREADINFO
+        {
+            public int cbSize;
+            public int flags;
+            public IntPtr hwndActive;
+            public IntPtr hwndFocus;
+            public IntPtr hwndCapture;
+            public IntPtr hwndMenuOwner;
+            public IntPtr hwndMoveSize;
+            public IntPtr hwndCaret;
+            public int rcLeft, rcTop, rcRight, rcBottom;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool GetGUIThreadInfo(uint threadId, ref GUITHREADINFO info);
+
         [DllImport("user32.dll")]
         public static extern uint MapVirtualKeyEx(uint code, uint mapType, IntPtr hkl);
 

@@ -51,10 +51,11 @@ namespace UsKeyBridge
             UpdateTray();
             tray.Visible = true;
 
-            if (!Bridge.LayoutIsJis(Bridge.ForegroundLayout()))
+            IntPtr startHkl = Bridge.ForegroundLayout();
+            if (!Bridge.LayoutIsJis(startHkl) || !Bridge.IsJapaneseHkl(startHkl))
             {
                 tray.ShowBalloonTip(8000, "UsKeyBridge",
-                    "現在のキーボードレイアウトが日本語配列ではありません。日本語配列のときだけ変換します。",
+                    "現在の入力が日本語 IME ではありません。日本語 IME のときだけ変換します。",
                     ToolTipIcon.Info);
             }
         }

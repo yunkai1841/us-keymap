@@ -45,7 +45,7 @@ namespace UsKeyBridge
             engine = new Engine(this);
             engine.IsUsDevice = devices.IsUs;
             engine.IsKeyDown = vk => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
-            engine.LayoutIsJis = ForegroundLayoutIsJis;
+            engine.LayoutIsJis = ForegroundIsJapaneseInput;
             engine.Trace = s => Log(s);
             hookProc = HookCallback;
 
@@ -251,18 +251,17 @@ namespace UsKeyBridge
 
         // ---- 前面ウィンドウのレイアウト ----
 
-        bool ForegroundLayoutIsJis()
+        /// <summary>前面ウィンドウが日本語 IME (日本語配列 + 日本語入力言語) か。</summary>
+        bool ForegroundIsJapaneseInput()
         {
-            IntPtr fg = Native.GetForegroundWindow();
-            uint tid = fg == IntPtr.Zero ? 0 : Native.GetWindowThreadProcessId(fg, IntPtr.Zero);
-            IntPtr hkl = Native.GetKeyboardLayout(tid);
-            bool jis;
-            if (!layoutCache.TryGetValue(hkl, out jis))
+            IntPtr hkl = ForegroundLayout();
+            bool ja;
+            if (!layoutCache.TryGetValue(hkl, out ja))
             {
-                jis = LayoutIsJis(hkl);
-                layoutCache[hkl] = jis;
+                ja = IsJapaneseHkl(hkl) && LayoutIsJis(hkl);
+                layoutCache[hkl] = ja;
             }
-            return jis;
+            return ja;
         }
 
         /// <summary>そのレイアウトで「@」キー (スキャンコード 0x1A) が VK_OEM_3 なら JIS 配列。</summary>
@@ -271,17 +270,35 @@ namespace UsKeyBridge
             return Native.MapVirtualKeyEx(0x1A, Native.MAPVK_VSC_TO_VK, hkl) == 0xC0;
         }
 
+        /// <summary>
+        /// HKL の下位 16 ビットは言語 ID。日本語 (0x0411) なら日本語 IME / 日本語入力。
+        /// 中国語・韓国語などの IME は別の言語 ID になるので対象外。
+        /// </summary>
+        public static bool IsJapaneseHkl(IntPtr hkl)
+        {
+            return (hkl.ToInt64() & 0xFFFF) == 0x0411;
+        }
+
         public static string DescribeLayout(IntPtr hkl)
         {
             uint vk = Native.MapVirtualKeyEx(0x1A, Native.MAPVK_VSC_TO_VK, hkl);
             string name = vk == 0xC0 ? "日本語配列 (JIS)" : vk == 0xDB ? "英語配列 (US)" : "不明";
-            return string.Format("{0}  (HKL {1:X8})", name, hkl.ToInt64() & 0xFFFFFFFF);
+            string lang = IsJapaneseHkl(hkl) ? "日本語入力" : "日本語入力以外";
+            return string.Format("{0} / {1}  (HKL {2:X8})", name, lang, hkl.ToInt64() & 0xFFFFFFFF);
         }
 
         public static IntPtr ForegroundLayout()
         {
             IntPtr fg = Native.GetForegroundWindow();
             uint tid = fg == IntPtr.Zero ? 0 : Native.GetWindowThreadProcessId(fg, IntPtr.Zero);
+            // 入力フォーカスのあるスレッドのほうが前面ウィンドウのスレッドより正確なことがある
+            Native.GUITHREADINFO gi = new Native.GUITHREADINFO();
+            gi.cbSize = Marshal.SizeOf(typeof(Native.GUITHREADINFO));
+            if (tid != 0 && Native.GetGUIThreadInfo(tid, ref gi) && gi.hwndFocus != IntPtr.Zero)
+            {
+                uint ftid = Native.GetWindowThreadProcessId(gi.hwndFocus, IntPtr.Zero);
+                if (ftid != 0) tid = ftid;
+            }
             return Native.GetKeyboardLayout(tid);
         }
 
